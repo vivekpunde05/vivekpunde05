@@ -359,3 +359,91 @@ def admin_logout():
     session.pop('admin_email', None)
     flash("Admin logged out.", "info")
     return redirect(url_for('auth.admin_login'))
+
+
+@auth_bp.route('/student/change-password', methods=['GET', 'POST'])
+@student_required
+def student_change_password():
+    if not session.get('student_id'):
+        flash("Student access required.", "warning")
+        return redirect(url_for('auth.student_login'))
+
+    error = None
+    if request.method == 'POST':
+        old_password = request.form.get('old_password', '')
+        new_password = request.form.get('new_password', '')
+        confirm_password = request.form.get('confirm_password', '')
+
+        user = query_db(
+            "SELECT id, password FROM users WHERE id = ? AND role = 'student'",
+            (session['student_id'],),
+            one=True
+        )
+        if not user:
+            flash("Your account could not be found.", "danger")
+            return redirect(url_for('auth.student_logout'))
+        if not old_password:
+            error = "Please enter your current password."
+        elif not check_password_hash(user['password'], old_password):
+            error = "The current password is incorrect."
+        elif len(new_password) < 6:
+            error = "New password must be at least 6 characters long."
+        elif new_password != confirm_password:
+            error = "New passwords do not match."
+        elif check_password_hash(user['password'], new_password):
+            error = "The new password must be different from the current password."
+        else:
+            execute_db(
+                "UPDATE users SET password = ? WHERE id = ?",
+                (generate_password_hash(new_password), user['id'])
+            )
+            flash("Your password has been changed successfully.", "success")
+            return redirect(url_for('student.index'))
+
+    return render_template(
+        'auth/change_password.html',
+        role='student',
+        error=error
+    )
+
+
+@auth_bp.route('/admin/change-password', methods=['GET', 'POST'])
+@admin_required
+def admin_change_password():
+    error = None
+    if request.method == 'POST':
+        old_password = request.form.get('old_password', '')
+        new_password = request.form.get('new_password', '')
+        confirm_password = request.form.get('confirm_password', '')
+
+        user = query_db(
+            "SELECT id, password FROM users WHERE id = ? AND role = 'admin'",
+            (session['admin_id'],),
+            one=True
+        )
+        if not user:
+            flash("Your admin account could not be found.", "danger")
+            return redirect(url_for('auth.admin_logout'))
+        if not old_password:
+            error = "Please enter your current password."
+        elif not check_password_hash(user['password'], old_password):
+            error = "The current password is incorrect."
+        elif len(new_password) < 6:
+            error = "New password must be at least 6 characters long."
+        elif new_password != confirm_password:
+            error = "New passwords do not match."
+        elif check_password_hash(user['password'], new_password):
+            error = "The new password must be different from the current password."
+        else:
+            execute_db(
+                "UPDATE users SET password = ? WHERE id = ?",
+                (generate_password_hash(new_password), user['id'])
+            )
+            flash("The admin password has been changed successfully.", "success")
+            return redirect(url_for('admin.dashboard'))
+
+    return render_template(
+        'auth/change_password.html',
+        role='admin',
+        error=error
+    )
